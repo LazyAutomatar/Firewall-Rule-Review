@@ -4,6 +4,128 @@ Changes for Firewall Rule Review are tracked independently from the other networ
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-29
+
+The same file can give different alerts and scores than in 2.3.1. Compare the results before you rely on an earlier report.
+
+### Results that change
+
+#### Objects and groups
+- Addresses, services and groups are opened, also groups in groups, when a FortiGate or Palo Alto configuration defines them. A group that holds nearly every address or port counts like `any`, whatever its name is. The finding names the group and the member that makes it wide, and what a FortiGate group on the way leaves out. The reports name them too.
+- New check **ALT-NET-009**, Wide port range, Medium: more than 1,000 TCP or UDP ports in one rule. It also lowers the least-privilege score. In a list without object definitions, a name that states its ports, such as `tcp-1-4094`, is measured by its name.
+- 90% of the TCP ports now count like every port, and three quarters of the IPv4 addresses like every address, also when several ranges or a rule itself give them.
+- The checks for administrative, database and cleartext services look at the ports behind a name.
+- On Palo Alto, `unknown-tcp`, `unknown-udp`, `unknown-p2p`, `incomplete` and the like are no named application, so they no longer narrow a broad or wide service.
+- **ALT-NET-004** and **ALT-NET-009** name the rules they leave out because a named application limits the service.
+- **ALT-HYG-005** also lists objects with more addresses than a /16.
+- A name the file does not define, a cut definition or a group that contains itself gives **Needs evidence** with the name, no longer a pass.
+- In a file without object definitions, a network check that would pass although its rules use names nobody can open shows **Needs evidence** once, with the number of such names. No single rule is marked, and scores do not change for it.
+- A FortiGate group that leaves out a name nobody can open gives **Needs evidence** when that name decides the result.
+- FortiGate `service-negate` and negated addresses are measured as everything except the named ones, IPv4 and IPv6 each by itself. In Panorama this is worked out for each object a name stands for.
+- The least-privilege score stays a number when rules name objects that could not be opened. The reports say how many rules those are and that the score counts them as not open.
+
+#### Source or destination "any"
+- A source user now restricts a source of `any`. A named user or group counts, and so do `known-user` and `pre-logon`. On FortiGate these are the `users`, `groups` and `fsso-groups` of the policy.
+- A named application or a URL category on the rule restricts a destination of `any`. On FortiGate these are the applications, application categories, application groups and URL categories of the policy, and a named internet service.
+- A FortiGate web filter or application control profile restricts a destination of `any` only when the file proves that it blocks everything it does not name. The file must show the whole profile and its table, and for a web filter the services must be HTTP and HTTPS alone. Otherwise the rule is reported, and the alert names the profile to look at. A URL filtering profile on Palo Alto is no condition of the rule and does not restrict it.
+- Each restricts only its own side. A user does not restrict the destination, and an application or a category does not restrict the source.
+- A broad service is no longer excused by a URL category. Only a named application on a Palo Alto rule limits it.
+- Only a clear name restricts. An empty value, `none`, `unknown`, `not applicable`, `not set`, `disabled` or a list with `any` does not. `SSO_Guest_Users` on FortiGate, the applications `unknown-tcp`, `unknown-udp`, `unknown-p2p`, `insufficient-data`, `incomplete` and `not-applicable`, the categories `unknown`, `not-resolved` and unrated, and `high-risk`, `medium-risk` and `low-risk` together do not restrict either.
+- A CSV or XLSX list without a user column still reports a source of `any`, and says that users were not in the file. A Palo Alto list without a URL category shows **Needs evidence** for a destination of `any`, unless the rule names an application.
+- A FortiGate policy with an application or URL category condition no longer counts as covering a later policy without it.
+- This applies to alerts, rule findings, risk levels, rule views, the score and control NET-01. The alerts and the control name the rules they leave out, each with its reason.
+
+#### FortiGate settings that a backup leaves out
+- A policy without `utm-status enable` and without profiles has no inspection. A policy without `ssl-ssh-profile` has `no-inspection`, so **antivirus without an SSL profile now triggers ALT-THR-001**.
+- A policy without `logtraffic` logs security events only, so ALT-LOG-001 reports it.
+- A backup without `admintimeout` uses 5 minutes, and a login banner that is not set counts as off. A full capture without an `admintimeout` line stays unknown.
+- A missing password policy setting takes the default of the FortiOS version named in the file: off up to 7.6.4, on with length 12 from 7.6.5. For another version it stays unknown.
+- Policies with profiles but no `utm-status enable` show unknown inspection.
+
+#### Damaged and cut-off files
+- An intact FortiGate backup with VDOMs no longer shows a note about missing `next` or `end` lines. A backup that lists a VDOM without settings for it, or that lost the name of a VDOM, now shows one.
+- **Damaged rules are left out and named** in the import notes. This covers Palo Alto rules that are cut off or that lost lines, and FortiGate entries where lines between two policies are missing. Earlier versions could review them with default values.
+- A FortiGate setting that is damaged, or that may be part of a comment, counts as unknown. It is not read as a fact or as a default.
+- A Palo Alto capture that is cut off in its first rule is refused. A damaged rulebase says nothing about its cleanup rule.
+- A second, complete capture behind a cut one is read.
+
+#### Internet services, shadowing and quotes (FortiGate and both)
+- A FortiGate policy that names an internet service as its source or destination now shows that name on its side. Before, the address and service read as unknown, and one such policy could withhold the scores of the whole report. A damaged, empty or missing name stays unknown. A negated internet service counts as a negated match.
+- A policy with a condition that the app cannot compare, such as an internet service, is now checked for shadowing. It is reported as shadowed only when an earlier rule without such a condition takes every service and covers its addresses. Where an earlier rule may cover it, ALT-HYG-001 names it and is not a pass.
+- A rule never has a lower risk than its own highest finding, on both vendors. Before, some findings did not count for the risk, so such a rule could count as Low, and the PDF, Word and Markdown reports could leave it out of their list of rules. Scores and grades do not change for it.
+  - A rule that an earlier rule covers completely is **High** when the earlier rule has the opposite action, so the later rule never takes effect, and at least **Medium** when it has the same action.
+  - A permit rule with zone or interface `any`, or with a network larger than a /16, is at least **Medium**.
+- A FortiGate value with quotes inside, in a comment or a name, is read as one value. Before, it was split, and an address such as `Not "for" all hosts` could count as `all`.
+
+#### Missing values
+- A CSV or XLSX address or service cell that holds only quotes or signs, such as `''` or `--`, is unknown.
+- **ALT-DEV-001** passes only when the file answers every device check. A partial FortiGate capture shows **Needs evidence** and names what is missing.
+- An empty Palo Alto Description gives the same answer everywhere: the rule is undocumented. A missing column needs evidence.
+- A FortiGate negation that cannot be read no longer lets **ALT-NET-008** pass. It shows **Needs evidence** and names the policy.
+- The Palo Alto rule usage words **Used** and **Partially Used** count as used.
+
+#### Palo Alto reading
+- The target firewalls of a Panorama rule are read. A rule is compared for shadowing only with rules for the same target, so some shadow findings disappear.
+- Every interface management profile with open SSH or HTTPS counts, also beside a safe one. An empty permitted address list and a `/0` network permit every address.
+- Hit counters of rules with a number in their name are read correctly. A counter line is read only when the number is followed by `-` or by timestamps.
+
+#### Reports
+- A value the file does not show is written as **Needs evidence**, not as 0 or as 100%. This applies to counts such as zero-hit and unlogged rules, and to the domain scores for least privilege, threat prevention, policy hygiene and logging.
+- A count of rules without profiles, hits, tags or logging says for how many rules the value is unknown.
+- A domain score is withheld only when a value it reads is unknown and could change it. A file without hit counters gets no hygiene score.
+- A list without a column for negation, users, schedules or other conditions keeps its scores. A line under the scorecard says what they assume, for example that no rule negates its source or destination.
+- A Palo Alto list without a URL Category column gets no hygiene score. Least privilege and threat prevention are withheld too where a rule with application or destination `any` needs the category.
+- The overall score, the grade, the JSON file and the score breakdown in the app still use the numbers as before.
+
+### Fixed
+- A failed or slow update check shows a message. It no longer closes the app.
+- A download that stops arriving ends with a message.
+- A **Copy** button that cannot reach the clipboard says so. It no longer closes the app.
+- **Review alerts** and **Compliance** show the details of the first entry again after a file was opened or reloaded on another page. Before, nothing was selected and the details stayed empty.
+- **Compliance** keeps its table of checks when **Framework totals** or **Device configuration checks** is open. The page scrolls, and both sections show all of their rows.
+- At 130% in a window 1280 wide the app fits the width and needs no scroll bar at the bottom.
+- Risk and severity sort by their meaning, and hits as numbers. Holding Ctrl+O opens one file window.
+- A table keeps the column it is sorted by when a filter, a search or another file changes its rows.
+- The text of a notice no longer touches its buttons or its lower edge.
+- After a failed or canceled open, the notice names the file still on screen. **Reload** then reads that file again, and tries the other one only when no file is on screen or after you choose another vendor.
+- A report file is named after the site in the report, not after a name typed later.
+- High and medium risk rules with an unknown status are in the priority list of the PDF, Word and Markdown reports.
+- The Excel dashboard counts undocumented FortiGate rules.
+- Rule names with Markdown characters stay as they are in Markdown and Word reports.
+- Reports are written for names that hold control characters or other scripts. The PDF uses fonts of your computer for those scripts.
+- Excel keeps a leading apostrophe.
+- The tag count shows **Not read** for FortiGate.
+- A save that fails leaves no half-written report.
+- A FortiGate hit counter is asked for as a policy list export. The guide no longer names a CLI command whose output the app does not read, and it says which columns a list needs.
+- The FortiGate collection script and commands also collect the addresses, services, groups and profiles that the review opens. Before, a capture made with them gave **Needs evidence** for every group. The guide says which lines belong to a VDOM, and what a capture of Panorama or of a firewall managed by it shows.
+- Badges can be read in both themes, and tables use the same text size as the text around them.
+- A small window scrolls, so every button and menu entry stays in reach, and the scroll bars of the window cover none of them. Table rows end above the scroll bar, and the Evidence guide columns keep their width.
+- Page content lines up with the page title, the start box is the same on every page, and notices without buttons have no empty strip.
+- The theme button reads **Dark**, **Light** or **System**, and Light shows a sun.
+- The title bar leaves room for the window buttons of macOS, and a double click maximizes the window.
+- Linux no longer offers to drop a file on the window, which it cannot do there.
+- A link or folder that cannot be opened shows a message with the address. A release without a package for your system says so.
+- Settings and logs are kept in your own folder even when it does not exist yet.
+- On Linux the installer refreshes the icons and names the window in the menu entry, so the desktop shows the app icon.
+
+### Added
+- The PDF opens with a first page: date, site and vendor, the result in figures, the score by area and contents with links and page numbers.
+- An optional organization, engineer and logo on **Reports**. They appear in the PDF, Word and Excel reports and are remembered. The logo is a PNG or JPEG of up to 5 MB.
+- A **Cancel download** button on **About**.
+- At the next start the app tells you when an update was not installed.
+
+### Updates inside the app on Linux and macOS
+- **Download and install** on **About** downloads the package for your computer, checks its size and SHA-256 checksum, unpacks it in a private folder and checks that it holds the app for your system. The app closes, installs it and opens again. When the installation fails, the old version is put back and `update.log` in the logs folder says why.
+- On Linux a copy updates itself when `install.sh` put it in your own `~/.local/share/firewall-rule-review`, your account can write there and the app does not run as root. A copy installed for all users, or run from another folder, shows the exact commands to run instead.
+- On macOS the app replaces `FirewallRuleReview.app` when your account can change it. If it cannot, **About** says what to do.
+- **The macOS update has not been tried on a real Mac.** Linux ARM64 has not been tried either.
+- 2.3.1 and earlier cannot install updates on Linux or macOS. Install 2.4.0 by hand once.
+
+### Changed
+- macOS needs version 14 or later.
+- The status bar at the bottom is gone and the page uses its room. Results and problems appear as notices, and the line under the page title shows what the app is doing, with **Cancel**.
+- On Linux the minimize, maximize and close buttons are in the title bar of the app. The second bar of the desktop above it is gone.
+
 ## [2.3.1] - 2026-12-25
 
 Installing this update means you agree to the new terms: https://github.com/LazyAutomatar/Firewall-Rule-Review/blob/main/EULA.txt
